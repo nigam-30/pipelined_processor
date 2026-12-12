@@ -87,8 +87,7 @@ pipelined_processor/
 ├── pipelined_processor_waveform.png            # GTKWave simulation waveform
 ├── pipelined_processor_schematic.yosys_show.svg# Yosys RTL schematic
 ├── pipelined_processor_place_and_route.png     # OpenROAD Place & Route view
-├── pipelined_processor_gds.png                 # KLayout GDSII layout view
-└── Outputs/                                    # Earlier Vivado reference outputs
+└── pipelined_processor_gds.png                 # KLayout GDSII layout view
 ```
 
 ## Simulation Waveform (GTKWave)
