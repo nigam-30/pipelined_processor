@@ -59,7 +59,8 @@ Result Output (result[7:0]) & halt_flag
 pipelined_processor/
 ├── README.md
 ├── LICENSE
-├── Pipelined_Processor_Project_Report.pdf
+├── 8_Bit_Pipelined_RISC_Processor_Report.pdf
+├── Pipelined_Processor_IEEE_Report_LaTeX.zip
 │
 ├── pipelined_processor_project.srcs/
 │   ├── sources_1/imports/src/                  # ASIC-ready Verilog RTL source files
