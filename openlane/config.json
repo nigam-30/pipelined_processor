@@ -1,0 +1,18 @@
+{
+  "DESIGN_NAME": "top",
+  "VERILOG_FILES": [
+    "dir::src/top.v",
+    "dir::src/pc.v",
+    "dir::src/instr_mem.v",
+    "dir::src/if_id_reg.v",
+    "dir::src/control.v",
+    "dir::src/reg_file.v",
+    "dir::src/id_ex_reg.v",
+    "dir::src/alu.v"
+  ],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 10.0,
+  "PNR_SDC_FILE": "dir::base.sdc",
+  "SIGNOFF_SDC_FILE": "dir::base.sdc",
+  "FP_CORE_UTIL": 40
+}

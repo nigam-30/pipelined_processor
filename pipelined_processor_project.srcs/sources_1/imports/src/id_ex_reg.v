@@ -1,9 +1,8 @@
-`timescale 1ns / 1ps
-
 module id_ex_reg (
     input  wire       clk,
     input  wire       rst,
-    input  wire       flush,        // bubble insert
+    input  wire       en,        // low-power halt clock-enable
+    input  wire       flush,     // bubble insert
     // Data inputs
     input  wire [7:0] read_data1_in,
     input  wire [7:0] read_data2_in,
@@ -27,7 +26,7 @@ module id_ex_reg (
 );
 
     always @(posedge clk) begin
-        if (rst || flush) begin
+        if (rst) begin
             read_data1_out <= 8'b0;
             read_data2_out <= 8'b0;
             rd_out         <= 3'b0;
@@ -36,16 +35,26 @@ module id_ex_reg (
             alu_src_out    <= 1'b0;
             alu_ctrl_out   <= 2'b0;
             halt_out       <= 1'b0;
-        end
-        else begin
-            read_data1_out <= read_data1_in;
-            read_data2_out <= read_data2_in;
-            rd_out         <= rd_in;
-            imm_out        <= imm_in;
-            reg_write_out  <= reg_write_in;
-            alu_src_out    <= alu_src_in;
-            alu_ctrl_out   <= alu_ctrl_in;
-            halt_out       <= halt_in;
+        end else if (en) begin
+            if (flush) begin
+                read_data1_out <= 8'b0;
+                read_data2_out <= 8'b0;
+                rd_out         <= 3'b0;
+                imm_out        <= 3'b0;
+                reg_write_out  <= 1'b0;
+                alu_src_out    <= 1'b0;
+                alu_ctrl_out   <= 2'b0;
+                halt_out       <= 1'b0;
+            end else begin
+                read_data1_out <= read_data1_in;
+                read_data2_out <= read_data2_in;
+                rd_out         <= rd_in;
+                imm_out        <= imm_in;
+                reg_write_out  <= reg_write_in;
+                alu_src_out    <= alu_src_in;
+                alu_ctrl_out   <= alu_ctrl_in;
+                halt_out       <= halt_in;
+            end
         end
     end
 

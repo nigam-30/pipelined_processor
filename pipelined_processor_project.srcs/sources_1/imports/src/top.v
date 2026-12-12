@@ -1,16 +1,17 @@
-`timescale 1ns / 1ps
-
 module top (
     input  wire       clk,
     input  wire       rst,
-    output wire [7:0] led,
+    input  wire       imem_we,
+    input  wire [3:0] imem_waddr,
+    input  wire [7:0] imem_wdata,
+    output wire [7:0] result,
+    output wire       zero_flag,
     output wire       halt_flag
 );
 
     // IF Stage Signals
     wire [7:0] pc_current;
     wire [7:0] if_instr;
-    wire       stall;
     wire       halt_if;
 
     // IF/ID Pipeline Register Outputs
@@ -27,6 +28,8 @@ module top (
     wire       id_alu_src;
     wire [1:0] id_alu_ctrl;
     wire       id_halt;
+    wire       id_jump;
+    wire       id_beqz;
 
     // ID/EX Pipeline Register Outputs
     wire [7:0] ex_read_data1;
@@ -44,22 +47,42 @@ module top (
     wire [7:0] ex_alu_result;
     wire       ex_zero;
 
-    // Hazard + Halt logic
-    wire flush_halt  = ex_halt;
-    wire stall_raw   = ex_reg_write && (ex_rd != 3'b000) && (ex_rd == id_rs);
-    wire stall_final = stall_raw & ~flush_halt;
+    // Latched halt state (drives low-power clock-enable gating)
+    reg halt_latched;
+    wire halt_en = ~halt_latched;
+
+    // EX-to-ID Data Forwarding (eliminates RAW stalls for both rs1/id_rd and rs2/id_rs)
+    wire fwd_rs1 = ex_reg_write && (ex_rd != 3'b000) && (ex_rd == id_rd);
+    wire fwd_rs2 = ex_reg_write && (ex_rd != 3'b000) && (ex_rd == id_rs);
+
+    wire [7:0] id_op1 = fwd_rs1 ? ex_alu_result : id_read_data1;
+    wire [7:0] id_op2 = fwd_rs2 ? ex_alu_result : id_read_data2;
+
+    // Control hazard (JMP / BEQZ) and Halt flush logic
+    wire       branch_taken  = (id_jump || (id_beqz && ex_zero)) && halt_en;
+    wire [7:0] branch_target = id_pc + {5'b0, id_imm};
+    wire       flush_halt    = ex_halt;
+    wire       flush_if_id   = flush_halt || branch_taken;
+    wire       stall_final   = 1'b0;
 
     // IF Stage
     pc pc_inst (
-        .clk    (clk),
-        .rst    (rst),
-        .stall  (stall_final),
-        .halt   (halt_if),
-        .pc_out (pc_current)
+        .clk           (clk),
+        .rst           (rst),
+        .stall         (stall_final),
+        .halt          (halt_if),
+        .branch_taken  (branch_taken),
+        .branch_target (branch_target),
+        .pc_out        (pc_current)
     );
 
     instr_mem imem_inst (
-        .addr  (pc_current),
+        .clk   (clk),
+        .rst   (rst),
+        .we    (imem_we),
+        .waddr (imem_waddr),
+        .wdata (imem_wdata),
+        .addr  (pc_current[3:0]),
         .instr (if_instr)
     );
 
@@ -67,8 +90,9 @@ module top (
     if_id_reg if_id_inst (
         .clk       (clk),
         .rst       (rst),
+        .en        (halt_en),
         .stall     (stall_final),
-        .flush     (flush_halt),
+        .flush     (flush_if_id),
         .pc_in     (pc_current),
         .instr_in  (if_instr),
         .pc_out    (id_pc),
@@ -82,6 +106,8 @@ module top (
         .alu_src   (id_alu_src),
         .alu_ctrl  (id_alu_ctrl),
         .halt      (id_halt),
+        .jump      (id_jump),
+        .beqz      (id_beqz),
         .rd        (id_rd),
         .rs        (id_rs),
         .imm       (id_imm)
@@ -90,9 +116,9 @@ module top (
     reg_file rf_inst (
         .clk        (clk),
         .rst        (rst),
-        .reg_write  (ex_reg_write),
-        .rs1        (id_rd),          // FIXED: Rd is first operand
-        .rs2        (id_rs),          // FIXED: Rs is second operand
+        .reg_write  (ex_reg_write && halt_en),
+        .rs1        (id_rd),
+        .rs2        (id_rs),
         .rd         (ex_rd),
         .write_data (ex_alu_result),
         .read_data1 (id_read_data1),
@@ -101,25 +127,26 @@ module top (
 
     // ID/EX Pipeline Register
     id_ex_reg id_ex_inst (
-        .clk              (clk),
-        .rst              (rst),
-        .flush            (flush_halt),
-        .read_data1_in    (id_read_data1),
-        .read_data2_in    (id_read_data2),
-        .rd_in            (id_rd),
-        .imm_in           (id_imm),
-        .reg_write_in     (id_reg_write),
-        .alu_src_in       (id_alu_src),
-        .alu_ctrl_in      (id_alu_ctrl),
-        .halt_in          (id_halt),
-        .read_data1_out   (ex_read_data1),
-        .read_data2_out   (ex_read_data2),
-        .rd_out           (ex_rd),
-        .imm_out          (ex_imm),
-        .reg_write_out    (ex_reg_write),
-        .alu_src_out      (ex_alu_src),
-        .alu_ctrl_out     (ex_alu_ctrl),
-        .halt_out         (ex_halt)
+        .clk            (clk),
+        .rst            (rst),
+        .en             (halt_en),
+        .flush          (flush_halt),
+        .read_data1_in  (id_op1),
+        .read_data2_in  (id_op2),
+        .rd_in          (id_rd),
+        .imm_in         (id_imm),
+        .reg_write_in   (id_reg_write),
+        .alu_src_in     (id_alu_src),
+        .alu_ctrl_in    (id_alu_ctrl),
+        .halt_in        (id_halt),
+        .read_data1_out (ex_read_data1),
+        .read_data2_out (ex_read_data2),
+        .rd_out         (ex_rd),
+        .imm_out        (ex_imm),
+        .reg_write_out  (ex_reg_write),
+        .alu_src_out    (ex_alu_src),
+        .alu_ctrl_out   (ex_alu_ctrl),
+        .halt_out       (ex_halt)
     );
 
     // EX Stage
@@ -134,22 +161,18 @@ module top (
         .zero     (ex_zero)
     );
 
-      // Outputs
-    // LED output - last valid ALU result hold karo
-    reg [7:0] led_reg;
+    // Hold last valid ALU result
+    reg [7:0] result_reg;
     always @(posedge clk) begin
         if (rst)
-            led_reg <= 8'b0;
-        else if (ex_reg_write && ex_rd != 3'b000)
-            led_reg <= ex_alu_result;
+            result_reg <= 8'b0;
+        else if (halt_en && ex_reg_write && ex_rd != 3'b000)
+            result_reg <= ex_alu_result;
     end
 
-    assign led = led_reg;
+    assign result = result_reg;
 
-    // ============================================================
-    // Halt flag - latch karo taaki stable rahe
-    // ============================================================
-    reg halt_latched;
+    // Latch halt_flag and gate downstream state
     always @(posedge clk) begin
         if (rst)
             halt_latched <= 1'b0;
@@ -158,8 +181,7 @@ module top (
     end
 
     assign halt_flag = halt_latched;
-
-    // Halt signal PC ko freeze karne ke liye
-    assign halt_if = ex_halt;
+    assign zero_flag = ex_zero;
+    assign halt_if   = ex_halt || halt_latched;
 
 endmodule

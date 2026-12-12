@@ -1,0 +1,7 @@
+*.vvp
+*.vcd
+*.dot
+openlane/runs/*
+!openlane/runs/PPA_12ns/
+openlane/runs/PPA_12ns/*
+!openlane/runs/PPA_12ns/final/
